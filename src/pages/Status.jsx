@@ -1,5 +1,6 @@
 // File: src/pages/Status.jsx
 import { useState, useEffect } from "react";
+import { api } from "../lib/api";
 import Navbar from "../components/layout/Navbar";
 
 const getSeverityStyle = (severity) => {
@@ -136,127 +137,25 @@ export default function Status() {
     };
   }, []);
 
-  const [reports] = useState([
-    {
-      id: "RTN-2026-0003",
-      kategori: "Lubang Berat",
-      kategoriEn: "Road Pothole",
-      lokasi: "Jl. Engku Putri",
-      kota: "Batam",
-      provinsi: "Kepulauan Riau",
-      tanggal: "22 September 2026",
-      keparahan: "Berat",
-      progress: 60,
-      activeStep: 2,
-      timeline: [
-        {
-          tahap: "Laporan Dikirim",
-          desc: "Laporan berhasil masuk ke sistem",
-          done: true,
-        },
-        {
-          tahap: "Analisis AI",
-          desc: "AI mendeteksi jenis dan tingkat kerusakan",
-          done: true,
-        },
-        {
-          tahap: "Diverifikasi",
-          desc: "Tim Dinas memverifikasi laporan",
-          done: false,
-        },
-        {
-          tahap: "Proses Perbaikan",
-          desc: "Jadwal perbaikan sudah ditetapkan",
-          done: false,
-        },
-        {
-          tahap: "Selesai",
-          desc: "Jalan telah selesai diperbaiki",
-          done: false,
-        },
-      ],
-    },
-    {
-      id: "RTN-2026-0002",
-      kategori: "Retak Sedang",
-      kategoriEn: "Road Crack",
-      lokasi: "Jl. Ahmad Yani",
-      kota: "Batam",
-      provinsi: "Kepulauan Riau",
-      tanggal: "20 September 2026",
-      keparahan: "Sedang",
-      progress: 80,
-      activeStep: 3,
-      timeline: [
-        {
-          tahap: "Laporan Dikirim",
-          desc: "Laporan berhasil masuk ke sistem",
-          done: true,
-        },
-        {
-          tahap: "Analisis AI",
-          desc: "AI mendeteksi jenis dan tingkat kerusakan",
-          done: true,
-        },
-        {
-          tahap: "Diverifikasi",
-          desc: "Tim Dinas memverifikasi laporan",
-          done: true,
-        },
-        {
-          tahap: "Proses Perbaikan",
-          desc: "Jadwal perbaikan sudah ditetapkan",
-          done: false,
-        },
-        {
-          tahap: "Selesai",
-          desc: "Jalan telah selesai diperbaiki",
-          done: false,
-        },
-      ],
-    },
-    {
-      id: "RTN-2026-0001",
-      kategori: "Lubang Kecil",
-      kategoriEn: "Minor Pothole",
-      lokasi: "Jl. Raja Isa",
-      kota: "Batam",
-      provinsi: "Kepulauan Riau",
-      tanggal: "10 September 2026",
-      keparahan: "Ringan",
-      progress: 100,
-      activeStep: 4,
-      timeline: [
-        {
-          tahap: "Laporan Dikirim",
-          desc: "Laporan berhasil masuk ke sistem",
-          done: true,
-        },
-        {
-          tahap: "Analisis AI",
-          desc: "AI mendeteksi jenis dan tingkat kerusakan",
-          done: true,
-        },
-        {
-          tahap: "Diverifikasi",
-          desc: "Tim Dinas memverifikasi laporan",
-          done: true,
-        },
-        {
-          tahap: "Proses Perbaikan",
-          desc: "Jadwal perbaikan sudah ditetapkan",
-          done: true,
-        },
-        {
-          tahap: "Selesai",
-          desc: "Jalan telah selesai diperbaiki",
-          done: true,
-        },
-      ],
-    },
-  ]);
+  const [reports,setReports] = useState([]);
+  useEffect(() => {
+    if (!isLoggedIn) {setReports([]);return;}
+    api('/reports?limit=100').then(({reports:data}) => setReports(data.map(report => {
+      const stages = ['Laporan Dikirim','Diverifikasi','Proses Perbaikan','Selesai'];
+      // Data lama berstatus "Analisis AI" ditampilkan sebagai "Laporan Dikirim".
+      const currentStatus = report.status === 'Analisis AI' ? 'Laporan Dikirim' : report.status;
+      const activeStep = Math.max(0, stages.indexOf(currentStatus));
+      return {
+        id:report.code,status:currentStatus,kategori:report.damage,kategoriEn:report.damage,
+        lokasi:report.street,kota:report.region || 'Indonesia',provinsi:'',
+        tanggal:new Date(report.created_at.replace(' ','T')+'Z').toLocaleDateString('id-ID'),
+        keparahan:report.severity,progress:((activeStep + 1) / stages.length) * 100,activeStep,
+        timeline:stages.map((t,i)=>({tahap:t,desc:i<=activeStep?'Tahap tercatat pada sistem':'Menunggu proses berikutnya',done:i<activeStep})),
+      };
+    }))).catch(err=>console.error('Gagal memuat laporan',err));
+  },[isLoggedIn]);
 
-  const [selectedReport, setSelectedReport] = useState(reports[0]);
+  const [selectedReport, setSelectedReport] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -419,7 +318,7 @@ export default function Status() {
               <div className="grid grid-cols-3 gap-3 md:gap-4 w-full">
                 <div className="bg-white border border-grey rounded-xl p-3 md:p-5 flex flex-col items-center justify-center text-center shadow-sm">
                   <span className="text-2xl md:text-[32px] font-bold text-black leading-none mb-1">
-                    3
+                    {reports.length}
                   </span>
                   <span className="text-xs md:text-sm text-grey-2 font-medium">
                     Total Laporan
@@ -427,7 +326,7 @@ export default function Status() {
                 </div>
                 <div className="bg-soft-orange border border-orange/30 rounded-xl p-3 md:p-5 flex flex-col items-center justify-center text-center shadow-sm">
                   <span className="text-2xl md:text-[32px] font-bold text-orange leading-none mb-1">
-                    2
+                    {reports.filter((r) => r.status !== "Selesai").length}
                   </span>
                   <span className="text-xs md:text-sm text-orange font-medium">
                     Dalam Proses
@@ -435,7 +334,7 @@ export default function Status() {
                 </div>
                 <div className="bg-soft-green border border-green/30 rounded-xl p-3 md:p-5 flex flex-col items-center justify-center text-center shadow-sm">
                   <span className="text-2xl md:text-[32px] font-bold text-green leading-none mb-1">
-                    1
+                    {reports.filter((r) => r.status === "Selesai").length}
                   </span>
                   <span className="text-xs md:text-sm text-green font-medium">
                     Selesai

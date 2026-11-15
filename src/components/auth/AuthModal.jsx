@@ -1,8 +1,11 @@
 // File: src/components/auth/AuthModal.jsx
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import logo from "../../assets/img/logo-ratain.png";
+import {api,saveSession} from "../../lib/api";
 
 export default function AuthModal() {
+  const navigate = useNavigate();
   const inputRefs = useRef([]);
   const authScrollPosition = useRef(0);
 
@@ -80,13 +83,28 @@ export default function AuthModal() {
     }, 300);
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    localStorage.setItem("isLoggedIn", "true");
-    window.dispatchEvent(new Event("authChange"));
-    closeAuth();
+    const form=new FormData(e.currentTarget);
+    try {
+      const data = await api("/auth/login", {
+        method: "POST",
+        body: {
+          email: form.get("email"),
+          password: form.get("password"),
+        },
+      });
+      saveSession(data);
+      closeAuth();
+      // Role berasal dari respons backend, bukan dari email atau input pengguna.
+      if (data.user?.role === "admin") {
+        navigate("/admin", { replace: true });
+      }
+    } catch (err) {
+      alert(err.message);
+    }
   };
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     if (!agreed) {
       alert(
@@ -94,11 +112,14 @@ export default function AuthModal() {
       );
       return;
     }
-    switchAuth("login", "left");
+    const form=new FormData(e.currentTarget);
+    if(form.get('password')!==form.get('confirmPassword'))return alert('Konfirmasi password tidak sama');
+    try{await api('/auth/register',{method:'POST',body:{name:form.get('name'),email:form.get('email'),password:form.get('password')}});switchAuth('login','left');}
+    catch(err){alert(err.message);}
   };
   const handleForgotEmailSubmit = (e) => {
     e.preventDefault();
-    setForgotStep(2);
+    alert('Pemulihan password via email belum tersedia. Silakan hubungi admin untuk bantuan.');
   };
   const handleForgotOtpSubmit = (e) => {
     e.preventDefault();
@@ -164,6 +185,7 @@ export default function AuthModal() {
                   </label>
                   <input
                     type="email"
+                    name="email"
                     placeholder="user@gmail.com"
                     className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                     required
@@ -176,6 +198,7 @@ export default function AuthModal() {
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
+                      name="password"
                       placeholder="Masukkan Password"
                       className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                       required
@@ -327,6 +350,7 @@ export default function AuthModal() {
                   </label>
                   <input
                     type="text"
+                    name="name"
                     placeholder="Nama Anda"
                     className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                     required
@@ -338,6 +362,7 @@ export default function AuthModal() {
                   </label>
                   <input
                     type="email"
+                    name="email"
                     placeholder="user@gmail.com"
                     className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                     required
@@ -350,6 +375,7 @@ export default function AuthModal() {
                   <div className="relative">
                     <input
                       type={showRegPassword ? "text" : "password"}
+                      name="password"
                       placeholder="Minimal 8 karakter"
                       className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                       minLength={8}
@@ -406,6 +432,7 @@ export default function AuthModal() {
                   <div className="relative">
                     <input
                       type={showRegConfirmPassword ? "text" : "password"}
+                      name="confirmPassword"
                       placeholder="Ulangi password"
                       className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                       minLength={8}

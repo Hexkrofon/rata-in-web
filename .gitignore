@@ -1,24 +1,69 @@
-# Logs
-logs
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Bundled / generated output
+dist/
+dist-ssr/
+coverage/
+.vite/
+.cache/
+.tmp/
+tmp/
+
+# Runtime logs
 *.log
+logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# Local environments and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
 
-# Editor directories and files
+# Rata.in server runtime: database, uploads, signing keys, sessions
+/server/data/
+/server/uploads/
+/uploads/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db-wal
+*.db-shm
+.image-signing-key
+
+# Backup / local exports
+*.bak
+*.backup
+*.sql.gz
+*.zip
+*.rar
+
+# Editor and operating system
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
+Thumbs.db
+Desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# Test / build tool caches
+.eslintcache
+*.tsbuildinfo

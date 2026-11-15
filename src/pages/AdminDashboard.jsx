@@ -3,102 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import logo from "../assets/img/logo-ratain.png";
 import jalanImg from "../assets/img/jalan.jpeg";
-
-// Data simulasi (Mock Data) untuk tabel
-const mockReports = [
-  {
-    id: "#RTN-2026-0008",
-    street: "Jl. Yos Sudarso",
-    region: "Batu Ampar",
-    date: "24 September 2026",
-    damage: "Lubang Berat",
-    severity: "Berat",
-    status: "Laporan Dikirim",
-    progress: 20,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0007",
-    street: "Jl. Gajah Mada",
-    region: "Batam Kota",
-    date: "24 September 2026",
-    damage: "Retak Sedang",
-    severity: "Sedang",
-    status: "Analisis AI",
-    progress: 40,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0006",
-    street: "Jl. Duyung",
-    region: "Batu Ampar",
-    date: "23 September 2026",
-    damage: "Retak Sedang",
-    severity: "Sedang",
-    status: "Analisis AI",
-    progress: 40,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0005",
-    street: "Jl. Letjen Suprapto",
-    region: "Batu Ampar",
-    date: "23 September 2026",
-    damage: "Lubang Berat",
-    severity: "Berat",
-    status: "Diverifikasi",
-    progress: 60,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0004",
-    street: "Jl. Imam Bonjol",
-    region: "Batam Kota",
-    date: "22 September 2026",
-    damage: "Lubang Kecil",
-    severity: "Ringan",
-    status: "Selesai",
-    progress: 100,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0003",
-    street: "Jl. Engku Putri",
-    region: "Batam Kota",
-    date: "22 September 2026",
-    damage: "Lubang Berat",
-    severity: "Berat",
-    status: "Diverifikasi",
-    progress: 60,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0002",
-    street: "Jl. Ahmad Yani",
-    region: "Batam Kota",
-    date: "20 September 2026",
-    damage: "Retak Sedang",
-    severity: "Sedang",
-    status: "Proses Perbaikan",
-    progress: 80,
-    image: jalanImg,
-  },
-  {
-    id: "#RTN-2026-0001",
-    street: "Jl. Raja Isa",
-    region: "Batam Kota",
-    date: "10 September 2026",
-    damage: "Lubang Kecil",
-    severity: "Ringan",
-    status: "Selesai",
-    progress: 100,
-    image: jalanImg,
-  },
-];
+import {api,logout} from "../lib/api";
 
 const reportStatusSteps = [
   "Laporan Dikirim",
-  "Analisis AI",
   "Diverifikasi",
   "Proses Perbaikan",
   "Selesai",
@@ -108,7 +16,86 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
   const profileMenuRef = useRef(null);
   const datePickerRef = useRef(null);
-  const [selectedReport, setSelectedReport] = useState(mockReports[5]); // Default pilih Jl. Engku Putri
+  const [mockReports,setMockReports] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const refreshStats = async () => {
+    const data = await api('/admin/stats');
+    setStats(data);
+  };
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [editStatus,setEditStatus] = useState('Diverifikasi');
+  const [editTeam,setEditTeam] = useState('');
+  const [editNote,setEditNote] = useState('');
+  const saveReport = async () => {
+    if(!selectedReport)return;
+    try {
+      const {report:r} = await api(`/reports/${selectedReport.reportId}`,{method:'PATCH',body:{status:editStatus,team:editTeam,admin_note:editNote}});
+      const updated = {...selectedReport,status:r.status,progress:r.progress,team:r.team,admin_note:r.admin_note};
+      setSelectedReport(updated);
+      setMockReports(items=>items.map(item=>item.reportId===r.id?updated:item));
+      await refreshStats();
+      alert('Perubahan berhasil disimpan');
+    }catch(err){alert(err.message);}
+  };
+  useEffect(() => {
+    let active = true;
+    const loadDashboard = async () => {
+      try {
+        const { user } = await api('/auth/me');
+        if (!active) return;
+        if (user.role !== 'admin') {
+          navigate('/status');
+          return;
+        }
+        const [statsData, firstPage] = await Promise.all([
+          api('/admin/stats'),
+          api('/reports?limit=100&page=1'),
+        ]);
+        const items = [...firstPage.reports];
+        const pageCount = firstPage.pagination?.pages ?? 1;
+        // Endpoint laporan membatasi maksimal 100 laporan per halaman.
+        // Ambil seluruh halaman agar pencarian, filter, dan ekspor konsisten.
+        for (let page = 2; page <= pageCount; page += 1) {
+          const nextPage = await api(`/reports?limit=100&page=${page}`);
+          items.push(...nextPage.reports);
+        }
+        if (!active) return;
+        setStats(statsData);
+        setMockReports(items.map((r) => ({
+          id: '#' + r.code,
+          reportId: r.id,
+          street: r.street,
+          region: r.region,
+          date: new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('id-ID'),
+          damage: r.damage,
+          severity: r.severity,
+          status: r.status === 'Analisis AI' ? 'Laporan Dikirim' : r.status,
+          progress: r.status === 'Analisis AI' ? 25 : r.progress,
+          image: r.image_url,
+          team: r.team,
+          admin_note: r.admin_note,
+        })));
+      } catch (error) {
+        if (active) {
+          setLoadError(error.message);
+          if (/masuk terlebih dahulu|token|autentikasi/i.test(error.message)) navigate('/login');
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    loadDashboard();
+    return () => { active = false; };
+  }, [navigate]);
+  const getStatusCount = (status) => stats?.byStatus.find((item) => item.status === status)?.count ?? 0;
+  const sentCount = getStatusCount('Laporan Dikirim') + getStatusCount('Analisis AI');
+  const verifiedCount = getStatusCount('Diverifikasi');
+  const fixingCount = getStatusCount('Proses Perbaikan');
+  const finishedCount = getStatusCount('Selesai');
+  const totalCount = stats?.total ?? 0;
+  const finishedPercent = totalCount ? Math.round((finishedCount / totalCount) * 100) : 0;
   const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
   const [isDetailClosing, setIsDetailClosing] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -205,6 +192,9 @@ export default function AdminDashboard() {
 
   const handleReportSelect = (report) => {
     setSelectedReport(report);
+    setEditStatus(report.status);
+    setEditTeam(report.team || '');
+    setEditNote(report.admin_note || '');
     if (window.innerWidth < 1024) {
       setIsDetailClosing(false);
       setIsMobileDetailOpen(true);
@@ -223,11 +213,7 @@ export default function AdminDashboard() {
     setSelectedReport(null);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("isLoggedIn");
-    window.dispatchEvent(new Event("authChange"));
-    navigate("/login");
-  };
+  const handleLogout = async () => { await logout(); navigate("/login"); };
 
   const handleExportReports = () => {
     const csvValue = (value) => {
@@ -591,6 +577,11 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {loadError && (
+              <div role="alert" className="rounded-xl border border-red bg-red/5 p-3 text-sm text-red">
+                Gagal memuat data admin: {loadError}. Silakan muat ulang halaman.
+              </div>
+            )}
             {/* 4 Kartu Statistik */}
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <div className="bg-white p-4 sm:p-5 rounded-xl border border-grey-1 shadow-sm flex flex-col">
@@ -607,7 +598,7 @@ export default function AdminDashboard() {
                     <circle cx="12" cy="7" r="4" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold text-black mb-1">8</span>
+                <span className="text-2xl font-bold text-black mb-1">{isLoading ? "…" : totalCount}</span>
                 <span className="text-xs font-bold text-black mb-1">
                   Total laporan
                 </span>
@@ -630,12 +621,12 @@ export default function AdminDashboard() {
                     <line x1="8" y1="12" x2="16" y2="12" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold text-black mb-1">3</span>
+                <span className="text-2xl font-bold text-black mb-1">{isLoading ? "…" : sentCount}</span>
                 <span className="text-xs font-bold text-black mb-1">
                   Menunggu verifikasi
                 </span>
                 <span className="text-[11px] text-grey-2">
-                  1 dikirim • 2 analisis AI
+                  {sentCount} dikirim
                 </span>
               </div>
               <div className="bg-white p-4 sm:p-5 rounded-xl border border-grey-1 shadow-sm flex flex-col">
@@ -652,12 +643,12 @@ export default function AdminDashboard() {
                     <polyline points="12 6 12 12 16 14" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold text-black mb-1">3</span>
+                <span className="text-2xl font-bold text-black mb-1">{isLoading ? "…" : verifiedCount + fixingCount}</span>
                 <span className="text-xs font-bold text-black mb-1">
                   Dalam penanganan
                 </span>
                 <span className="text-[11px] text-grey-2">
-                  2 diverifikasi • 1 perbaikan
+                  {verifiedCount} diverifikasi • {fixingCount} perbaikan
                 </span>
               </div>
               <div className="bg-white p-4 sm:p-5 rounded-xl border border-grey-1 shadow-sm flex flex-col">
@@ -674,12 +665,12 @@ export default function AdminDashboard() {
                     <polyline points="22 4 12 14.01 9 11.01" />
                   </svg>
                 </div>
-                <span className="text-2xl font-bold text-black mb-1">2</span>
+                <span className="text-2xl font-bold text-black mb-1">{isLoading ? "…" : finishedCount}</span>
                 <span className="text-xs font-bold text-black mb-1">
                   Selesai
                 </span>
                 <span className="text-[11px] text-grey-2">
-                  25% dari total laporan
+                  {finishedPercent}% dari total laporan
                 </span>
               </div>
             </div>
@@ -1157,10 +1148,10 @@ export default function AdminDashboard() {
                   </svg>
                   <div className="flex flex-col">
                     <span className="text-xs font-bold text-green">
-                      Laporan sudah diverifikasi
+                      Status: {selectedReport.status}
                     </span>
                     <span className="text-[10px] text-green/80">
-                      Admin Dinas • 22 September 2026
+                      Dikelola oleh Admin Dinas
                     </span>
                   </div>
                 </div>
@@ -1169,10 +1160,8 @@ export default function AdminDashboard() {
                   <label className="text-[11px] font-medium text-grey-2">
                     Status laporan
                   </label>
-                  <select className="w-full px-3 py-2 bg-white border border-grey-1 rounded-lg text-xs font-medium text-black focus:outline-none focus:border-green">
-                    <option>Diverifikasi</option>
-                    <option>Proses Perbaikan</option>
-                    <option>Selesai</option>
+                  <select value={editStatus} onChange={e=>setEditStatus(e.target.value)} className="w-full px-3 py-2 bg-white border border-grey-1 rounded-lg text-xs font-medium text-black focus:outline-none focus:border-green">
+                    {reportStatusSteps.map(status=><option key={status} value={status} disabled={reportStatusSteps.indexOf(status)<currentStatusIndex}>{status}</option>)}
                   </select>
                 </div>
 
@@ -1180,8 +1169,8 @@ export default function AdminDashboard() {
                   <label className="text-[11px] font-medium text-grey-2">
                     Tim perbaikan
                   </label>
-                  <select className="w-full px-3 py-2 bg-white border border-grey-1 rounded-lg text-xs font-medium text-black focus:outline-none focus:border-green">
-                    <option>Pilih tim penanggung jawab</option>
+                  <select value={editTeam} onChange={e=>setEditTeam(e.target.value)} className="w-full px-3 py-2 bg-white border border-grey-1 rounded-lg text-xs font-medium text-black focus:outline-none focus:border-green">
+                    <option value="">Pilih tim penanggung jawab</option>
                     <option>Tim Jalan Batam Kota</option>
                     <option>UPT Pemeliharaan Jalan</option>
                   </select>
@@ -1194,11 +1183,12 @@ export default function AdminDashboard() {
                   <textarea
                     rows="3"
                     className="w-full px-3 py-2 bg-white border border-grey-1 rounded-lg text-xs font-medium text-black focus:outline-none focus:border-green resize-none"
-                    defaultValue="Prioritaskan lubang berat. Tetapkan tim untuk memulai proses perbaikan."
+                    value={editNote}
+                    onChange={e=>setEditNote(e.target.value)}
                   ></textarea>
                 </div>
 
-                <button className="w-full py-2.5 bg-green text-white text-xs font-bold rounded-lg hover:opacity-90 transition-opacity">
+                <button onClick={saveReport} className="w-full py-2.5 bg-green text-white text-xs font-bold rounded-lg hover:opacity-90 transition-opacity">
                   Simpan perubahan
                 </button>
                 <p className="text-[10px] text-grey-2 text-center">

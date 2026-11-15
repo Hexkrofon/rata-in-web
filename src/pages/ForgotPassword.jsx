@@ -16,7 +16,7 @@ export default function ForgotPassword() {
 
   const handleEmailSubmit = (e) => {
     e.preventDefault();
-    setStep(2);
+    alert('Pemulihan password via email belum tersedia. Silakan hubungi admin untuk bantuan.');
   };
 
   const handleOtpSubmit = (e) => {

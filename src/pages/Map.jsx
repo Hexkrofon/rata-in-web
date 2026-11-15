@@ -1,56 +1,168 @@
 // File: src/pages/Map.jsx
 import Navbar from "../components/layout/Navbar";
+import { useEffect, useMemo, useState } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { api } from "../lib/api";
 
-const pins = [
-  { top: "48%", left: "53%", color: "var(--color-red)" },
-  { top: "52%", left: "33%", color: "var(--color-green)" },
-  { top: "68%", left: "61%", color: "var(--color-red)" },
-  { top: "80%", left: "52%", color: "var(--color-orange)" },
-  { top: "55%", left: "73%", color: "var(--color-green)" },
-];
+// Batas perkiraan wilayah administratif Batam dan pulau-pulau sekitarnya.
+// Sesuaikan koordinat bila cakupan wilayah aplikasi berbeda.
+const BATAM_CENTER = [1.125, 104.055];
+const BATAM_BOUNDS = L.latLngBounds(
+  [0.92, 103.72], // barat daya
+  [1.25, 104.32], // timur laut
+);
 
-const MapView = ({ className }) => (
+const MARKER_COLORS = {
+  Berat: "#DD4343",
+  Sedang: "#F47C20",
+  Ringan: "#2EAF5D",
+};
+
+const icons = Object.fromEntries(
+  Object.entries(MARKER_COLORS).map(([severity, color]) => [
+    severity,
+    L.divIcon({
+      className: "ratain-damage-marker",
+      html: `<svg width="30" height="40" viewBox="0 0 32 42" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M16 0C7.16 0 0 7.16 0 16c0 11 16 26 16 26s16-15 16-26C32 7.16 24.84 0 16 0Z" fill="${color}" stroke="white" stroke-width="1.5"/>
+        <path d="M14.5 9h3v8h-3V9zm0 11h3v3h-3v-3z" fill="white"/>
+      </svg>`,
+      iconSize: [30, 40],
+      iconAnchor: [15, 40],
+      popupAnchor: [0, -34],
+    }),
+  ]),
+);
+
+const fallbackIcon = L.divIcon({
+  className: "ratain-damage-marker",
+  html: '<span style="display:block;width:18px;height:18px;border-radius:50%;background:#6B7280;border:2px solid white"></span>',
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
+
+function MapFocus({ coords }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!coords) return;
+    const point = L.latLng(coords.latitude, coords.longitude);
+    if (BATAM_BOUNDS.contains(point)) {
+      map.flyTo(point, Math.max(map.getZoom(), 15), { duration: 0.8 });
+    }
+  }, [map, coords]);
+  // Perbaiki ukuran ketika layout berpindah dari mobile ke desktop.
+  useEffect(() => {
+    const resize = () => map.invalidateSize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [map]);
+  return null;
+}
+
+const MapView = ({ className, coords, reports }) => (
   <div className={`relative overflow-hidden ${className}`}>
-    {/* PERBAIKAN: Menghapus kelas 'grayscale' agar warna peta Google kembali normal */}
-    <iframe
-      src="https://maps.google.com/maps?q=1.1275,104.0565&z=14&output=embed"
-      className="w-full h-full border-0 opacity-90"
-      allowFullScreen=""
-      loading="lazy"
-      referrerPolicy="no-referrer-when-downgrade"
-    ></iframe>
-
-    {pins.map((pin, i) => (
-      <div
-        key={i}
-        className="absolute -translate-x-1/2 -translate-y-full pointer-events-none drop-shadow-md hover:scale-110 transition-transform cursor-pointer"
-        style={{ top: pin.top, left: pin.left }}
-      >
-        <svg width="40" height="52" viewBox="0 0 32 42" fill="none">
-          <path
-            d="M16 0C7.163 0 0 7.163 0 16C0 27 16 42 16 42C16 42 32 27 32 16C32 7.163 24.837 0 16 0Z"
-            fill={pin.color}
-          />
-          <path d="M14.5 9h3v8h-3V9zm0 11h3v3h-3v-3z" fill="white" />
-        </svg>
-      </div>
-    ))}
+    <MapContainer
+      center={BATAM_CENTER}
+      zoom={13}
+      minZoom={11}
+      maxZoom={18}
+      maxBounds={BATAM_BOUNDS}
+      maxBoundsViscosity={1.0}
+      scrollWheelZoom
+      className="w-full h-full z-0"
+    >
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      />
+      <MapFocus coords={coords} />
+      {reports.map((report) => (
+        <Marker
+          key={report.id}
+          position={[report.latitude, report.longitude]}
+          icon={icons[report.severity] || fallbackIcon}
+        >
+          <Popup>
+            <div className="min-w-40 text-sm">
+              <strong>{report.street || "Lokasi tidak diketahui"}</strong>
+              <div>{report.damage || "Kerusakan jalan"}</div>
+              <div>Tingkat: {report.severity || "Belum ditentukan"}</div>
+              <div>Status: {report.status || "Laporan Dikirim"}</div>
+            </div>
+          </Popup>
+        </Marker>
+      ))}
+    </MapContainer>
+    <div className="absolute bottom-3 left-3 z-[400] flex flex-wrap gap-2 rounded-lg bg-white/95 px-3 py-2 text-[11px] shadow-sm pointer-events-none">
+      <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-[#DD4343]" /> Berat</span>
+      <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-[#F47C20]" /> Sedang</span>
+      <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-[#2EAF5D]" /> Ringan</span>
+    </div>
   </div>
 );
 
 export default function Map() {
-  const locations = [
-    { title: "Jl. Engku Putri", desc: "Lubang Berat", color: "bg-red" },
-    { title: "Jl. Ahmad Yani", desc: "Retak Sedang", color: "bg-orange" },
-    { title: "Jl. Raja Isa", desc: "Retak Kecil", color: "bg-green" },
-    { title: "Jl. Sanggam Bertuah", desc: "Lubang Berat", color: "bg-red" },
-    { title: "Jl. Gajah Mada", desc: "Aspal Terkelupas", color: "bg-orange" },
-    { title: "Jl. Yos Sudarso", desc: "Retak Kecil", color: "bg-green" },
-    { title: "Jl. Trans Barelang", desc: "Lubang Berat", color: "bg-red" },
-    { title: "Jl. Sudirman", desc: "Retak Sedang", color: "bg-orange" },
-    { title: "Jl. Laksamana Bintan", desc: "Retak Kecil", color: "bg-green" },
-  ];
+  const [reports, setReports] = useState([]);
+  const [activePoint, setActivePoint] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadReports = async () => {
+      try {
+        const data = await api("/map");
+        if (!cancelled) {
+          setReports(Array.isArray(data.reports) ? data.reports : []);
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Gagal memuat laporan");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    const refreshOnFocus = () => {
+      if (!document.hidden) loadReports();
+    };
+    loadReports();
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, []);
+
+  // Hanya tampilkan laporan yang punya koordinat valid dan berada di area Batam.
+  const batamReports = useMemo(() => reports.filter((report) => {
+    if (report.latitude === null || report.latitude === undefined ||
+        report.longitude === null || report.longitude === undefined ||
+        report.latitude === "" || report.longitude === "") return false;
+    const latitude = Number(report.latitude);
+    const longitude = Number(report.longitude);
+    return Number.isFinite(latitude) && Number.isFinite(longitude) &&
+      BATAM_BOUNDS.contains([latitude, longitude]);
+  }).map((report) => ({
+    ...report,
+    latitude: Number(report.latitude),
+    longitude: Number(report.longitude),
+  })), [reports]);
+
+  // Laporan selesai tetap tercatat dalam statistik, tetapi tidak tampil di peta.
+  const activeReports = batamReports.filter((report) => report.status !== "Selesai");
+
+  const locations = activeReports.map((r) => ({
+    id: r.id,
+    title: r.street || "Lokasi tanpa nama",
+    desc: `${r.damage || "Kerusakan jalan"} • ${r.severity || "-"}`,
+    color: r.severity === "Berat" ? "bg-red" : r.severity === "Sedang" ? "bg-orange" : "bg-green",
+    latitude: r.latitude,
+    longitude: r.longitude,
+  }));
   return (
     <div className="h-dvh md:h-screen w-full bg-grey-light flex flex-col font-inter overflow-hidden">
       <Navbar />
@@ -70,7 +182,7 @@ export default function Map() {
                     Total Laporan
                   </span>
                   <span className="text-[28px] font-bold text-black leading-none">
-                    30
+                    {batamReports.length}
                   </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-grey-light text-grey-2 border border-grey/50 flex items-center justify-center">
@@ -96,7 +208,7 @@ export default function Map() {
                     Kerusakan Berat
                   </span>
                   <span className="text-[28px] font-bold text-red leading-none">
-                    17
+                    {batamReports.filter(r=>r.severity==='Berat').length}
                   </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-white/60 text-red flex items-center justify-center">
@@ -123,7 +235,7 @@ export default function Map() {
                     Sedang diperbaiki
                   </span>
                   <span className="text-[28px] font-bold text-orange leading-none">
-                    10
+                    {batamReports.filter(r=>r.status==='Proses Perbaikan').length}
                   </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-white/60 text-orange flex items-center justify-center">
@@ -149,7 +261,7 @@ export default function Map() {
                     Selesai diperbaiki
                   </span>
                   <span className="text-[28px] font-bold text-green leading-none">
-                    20
+                    {batamReports.filter(r => r.status === "Selesai").length}
                   </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-white/60 text-green flex items-center justify-center">
@@ -172,7 +284,7 @@ export default function Map() {
           </div>
 
           {/* AREA PETA KHUSUS MOBILE */}
-          <MapView className="w-full h-80 md:hidden block shrink-0 border-y border-grey" />
+          <MapView coords={activePoint} reports={activeReports} className="w-full h-80 md:hidden block shrink-0 border-y border-grey" />
 
           {/* DAFTAR LOKASI */}
           <div className="p-4 md:p-6 pt-5 md:pt-0 pb-0 md:pb-0 shrink-0">
@@ -180,9 +292,14 @@ export default function Map() {
               LOKASI KERUSAKAN
             </h2>
             <div className="flex flex-col gap-3 pb-0 md:pb-8">
-              {locations.map((loc, i) => (
-                <div
-                  key={i}
+              {loading && <p className="text-sm text-grey-2">Memuat laporan...</p>}
+              {error && <p className="text-sm text-red" role="alert">{error}</p>}
+              {!loading && !error && locations.length === 0 && (
+                <p className="text-sm text-grey-2">Tidak ada kerusakan aktif dengan koordinat di Batam.</p>
+              )}
+              {locations.map((loc) => (
+                <button type="button" onClick={()=>setActivePoint(loc)}
+                  key={loc.id}
                   className="flex items-center gap-4 p-4 rounded-xl border border-grey bg-white shadow-sm hover:border-green/50 transition-colors cursor-pointer"
                 >
                   <div
@@ -194,14 +311,14 @@ export default function Map() {
                     </span>
                     <span className="text-[13px] text-grey-2">{loc.desc}</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
         </aside>
 
         {/* AREA PETA KHUSUS DESKTOP */}
-        <MapView className="flex-1 h-full bg-grey-light hidden md:block" />
+        <MapView coords={activePoint} reports={activeReports} className="flex-1 h-full bg-grey-light hidden md:block" />
       </main>
     </div>
   );

@@ -1,7 +1,7 @@
 // File: src/features/report/UploadStep.jsx
 import { useState, useRef, useEffect } from "react";
 
-export default function UploadStep({ onNext }) {
+export default function UploadStep({ onNext, onData }) {
   const [image, setImage] = useState(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
 
@@ -13,6 +13,11 @@ export default function UploadStep({ onNext }) {
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024 || file.size === 0) {
+        alert('Gunakan JPG, PNG, atau WEBP berukuran maksimal 6 MB.');
+        e.target.value = '';
+        return;
+      }
       const imageUrl = URL.createObjectURL(file);
       setImage(imageUrl);
     }
@@ -133,8 +138,8 @@ export default function UploadStep({ onNext }) {
               Ambil Foto atau Upload Gambar Jalan Rusak
             </h3>
             <p className="text-[9px] md:text-[13px] text-grey-2 max-w-50 md:max-w-sm leading-relaxed">
-              Seret & lepas file di sini, atau klik untuk memilih JPG, PNG, HEIC
-              hingga 10 MB
+              Seret & lepas file di sini, atau klik untuk memilih JPG, PNG, WEBP
+              hingga 6 MB
             </p>
           </>
         )}
@@ -143,7 +148,7 @@ export default function UploadStep({ onNext }) {
       <canvas ref={canvasRef} className="hidden" />
       <input
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         ref={galleryInputRef}
         onChange={handleImageChange}
         className="hidden"
@@ -227,7 +232,13 @@ export default function UploadStep({ onNext }) {
       )}
 
       <button
-        onClick={onNext}
+        onClick={async () => {
+          if (!image) return alert('Pilih foto kerusakan jalan terlebih dahulu');
+          try {
+            const dataUrl = image.startsWith('data:') ? image : await (await fetch(image)).blob().then(blob => new Promise((resolve, reject) => {const reader = new FileReader(); reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);}));
+            onData({image:dataUrl}); onNext();
+          } catch { alert('Gagal membaca foto'); }
+        }}
         disabled={!image || isCameraOpen}
         className={`w-full py-3 md:py-4 mt-2.5 md:mt-4 rounded-xl font-bold text-[12px] md:text-[15px] transition-all ${
           image && !isCameraOpen

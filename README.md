@@ -1,206 +1,222 @@
-<div align="center">
+# Rata.in — Pelaporan & Pemantauan Kerusakan Jalan
 
-  <img src="src/assets/img/logo-ratain.png" alt="Rata.in Logo" width="150" />
+**Rata.in** adalah aplikasi web untuk pelaporan kerusakan jalan oleh warga dan pemantauan tindak lanjut oleh pengelola. Cakupan layanan pengembangan saat ini berfokus pada **Batam**. Aplikasi menggabungkan alur unggah foto, pemilihan titik lokasi, analisis kerusakan melalui API **YOLO11s ONNX**, peta interaktif, pelacakan status, serta dashboard admin.
 
-**Platform Cerdas Pelaporan & Pemantauan Kerusakan Jalan Berbasis AI Computer Vision**
+> **Status proyek:** dalam pengembangan. Integrasi API AI dan alur end-to-end perlu diuji pada environment masing-masing sebelum deployment publik. Jangan menggunakan sistem sebagai keputusan inspeksi/perbaikan jalan tanpa verifikasi petugas.
 
-_Mewujudkan infrastruktur jalan yang lebih aman, nyaman, dan terawat bersama partisipasi aktif warga._
+## Fitur
 
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![React Router](https://img.shields.io/badge/React_Router-v7-CA4245?style=for-the-badge&logo=react-router&logoColor=white)](https://reactrouter.com/)
-[![SDG 11](https://img.shields.io/badge/SDG_11-Sustainable_Cities-FD9D24?style=for-the-badge&logo=unicef&logoColor=white)](https://sdgs.un.org/goals/goal11)
+### Warga
 
-</div>
+- Registrasi, login, logout, serta profil berisi nama, email, dan riwayat laporan akun.
+- Pelaporan melalui **unggah foto → pilih lokasi Batam → analisis AI → konfirmasi dan kirim**.
+- Deteksi jenis dan tingkat kerusakan dari foto menggunakan API AI; menampilkan bounding box, confidence, prioritas, dan rekomendasi jika tersedia.
+- Melihat perkembangan laporan: **Laporan Dikirim → Diverifikasi → Proses Perbaikan → Selesai**.
+- Peta sebaran laporan aktif dengan marker berdasarkan tingkat keparahan (**Berat: merah, Sedang: oranye, Ringan: hijau**). Marker laporan yang selesai tidak ditampilkan; datanya tetap tersimpan.
 
----
+### Admin
 
-## 📌 Daftar Isi
+- Login akun ber-role `admin` dan pengalihan ke `/admin`.
+- Dashboard statistik dan daftar laporan dari database; filter, pencarian, detail, ekspor CSV, serta pembaruan status penanganan.
 
-- [Tentang Rata.in](#-tentang-ratain)
-- [Fitur Utama](#-fitur-utama)
-- [Alur Kerja Sistem](#-alur-kerja-sistem)
-- [Daftar Halaman & Rute](#-daftar-halaman--rute)
-- [Teknologi yang Digunakan](#-teknologi-yang-digunakan)
-- [Struktur Folder](#-struktur-folder)
-- [Panduan Instalasi & Penggunaan](#-panduan-instalasi--penggunaan)
-- [Skrip yang Tersedia](#-skrip-yang-tersedia)
-- [Kontribusi & Lisensi](#-kontribusi--lisensi)
+### Backend dan keamanan
 
----
+- REST API Node.js dan database SQLite; autentikasi berbasis opaque bearer token serta password hashing `scrypt`.
+- Query SQL berparameter, verifikasi role pada endpoint admin, pembatasan request/login/registrasi, serta cooldown pengiriman laporan.
+- Validasi koordinat area layanan Batam pada backend memakai **bounding box** (bukan batas administratif/polygon resmi).
+- Validasi dasar foto dan URL gambar bertanda tangan yang memiliki masa berlaku.
 
-## 📖 Tentang Rata.in
+> **Batasan saat ini:** Hasil `damage` dan `severity` dari AI dapat ikut tersimpan bersama laporan, tetapi seluruh bounding box, confidence, dan priority score belum disimpan permanen dalam SQLite. Reset password dan Google Sign-in belum terintegrasi penuh. Foto dikirim ke layanan AI eksternal saat dianalisis, sehingga perlu perhatian pada privasi dan persetujuan pengguna.
 
-**Rata.in** adalah aplikasi web inovatif yang dirancang untuk mempercepat pelaporan dan penanganan kerusakan jalan di area perkotaan. Dengan memanfaatkan integrasi **AI Computer Vision**, sistem dapat mengklasifikasikan jenis dan tingkat keparahan kerusakan secara otomatis dari foto yang diunggah warga.
+## Teknologi
 
-Proyek ini selaras dengan agenda **SDG 11 (Sustainable Cities and Communities)**, mendorong terciptanya mobilitas warga yang lebih aman dan respons perbaikan fasilitas umum yang lebih transparan dan terukur bagi dinas terkait.
+| Bagian | Teknologi |
+| --- | --- |
+| Frontend | React 19, Vite 8, Tailwind CSS 4, React Router |
+| Peta | Leaflet, React Leaflet, OpenStreetMap |
+| Backend | Node.js (`node:http`, `node:sqlite`, `node:crypto`) |
+| Database | SQLite (file lokal, dibuat otomatis) |
+| AI | YOLO11s ONNX melalui API tim AI |
 
----
+## Prasyarat
 
-## ✨ Fitur Utama
+- **Node.js 22.13+** (atau versi lebih baru yang mendukung `node:sqlite` yang digunakan backend).
+- npm.
+- Koneksi internet untuk tiles peta dan analisis AI eksternal.
 
-### 1. 📷 Alur Pelaporan Cerdas (4-Step Report Flow)
+Cek versi:
 
-- **Unggah & Ambil Foto**: Fleksibilitas memilih foto dari galeri perangkat atau mengambil foto langsung (_live camera / webcam_).
-- **Deteksi Lokasi Presisi**: Pengambilan koordinat GPS otomatis (_Geolocation API_) dilengkapi _reverse geocoding_ nama jalan serta opsi penandaan manual pada peta.
-- **Analisis AI Computer Vision**: Klasifikasi otomatis jenis kerusakan (retak, lubang) dan tingkat keparahan (_Ringan_, _Sedang_, _Berat_) disertai estimasi rekomendasi penanganan.
-- **Konfirmasi Data**: Ringkasan lengkap sebelum pengiriman formulir laporan.
-
-### 2. 🗺️ Peta Interaktif Kerusakan Jalan
-
-- Visualisasi sebaran titik jalan rusak di peta kota.
-- Filter tingkat keparahan (_Berat_, _Sedang_, _Ringan_).
-- Ringkasan statistik jumlah laporan jalan yang perlu prioritas penanganan.
-
-### 3. 🛡️ Dasbor Manajemen Dinas (Admin Panel)
-
-- Pemantauan metrik laporan harian, mingguan, dan bulanan secara _real-time_.
-- Tabel data laporan terpadu dengan penanda status kerusakan.
-- Panel verifikasi bukti foto warga, penugasan tim perbaikan (UPT), dan input catatan dinas.
-
-### 4. 🔍 Pelacakan Status Real-Time
-
-- Pemantauan status pengerjaan laporan oleh warga secara transparan:
-  `Laporan Dikirim` ➔ `Analisis AI` ➔ `Diverifikasi` ➔ `Proses Perbaikan` ➔ `Selesai`.
-
-### 5. 🔐 Autentikasi Pengguna Modern
-
-- Halaman **Masuk (Login)**, **Pendaftaran (Register)**, dan **Lupa Kata Sandi (Forgot Password)**.
-- Desain _split-screen_ modern, ilustrasi visual interaktif, dan tampilan adaptif untuk perangkat seluler maupun desktop.
-
----
-
-## 🔄 Alur Kerja Sistem
-
-```mermaid
-flowchart LR
-    A[Warga Ambil Foto] --> B[Deteksi GPS & Lokasi]
-    B --> C[Analisis AI Otomatis]
-    C --> D[Kirim Laporan]
-    D --> E[Dasbor Admin Dinas]
-    E --> F[Verifikasi & Disposisi Tim]
-    F --> G[Perbaikan Selesai & Status Terupdate]
+```bash
+node -v
+npm -v
 ```
 
----
-
-## 🧭 Daftar Halaman & Rute
-
-| Rute URL           | Halaman            | Deskripsi                                                            |
-| :----------------- | :----------------- | :------------------------------------------------------------------- |
-| `/`                | **Beranda**        | Informasi pengenalan Rata.in, statistik ringkas, dan CTA lapor       |
-| `/report`          | **Alur Laporan**   | Form 4 langkah (Upload foto, pilih lokasi, analisis AI, konfirmasi)  |
-| `/status`          | **Status Laporan** | Riwayat dan pemantauan progres perbaikan jalan warga                 |
-| `/peta`            | **Peta Kerusakan** | Peta interaktif persebaran titik jalan rusak dan statistik keparahan |
-| `/admin`           | **Dasbor Admin**   | Portal dinas untuk verifikasi laporan dan disposisi tim perbaikan    |
-| `/login`           | **Masuk**          | Autentikasi akun pengguna dengan opsi email dan Google Sign-in       |
-| `/register`        | **Daftar**         | Pembuatan akun warga baru dengan verifikasi persetujuan              |
-| `/forgot-password` | **Lupa Password**  | Pemulihan akses akun melalui verifikasi kode OTP                     |
-
----
-
-## 🛠️ Teknologi yang Digunakan
-
-- **Frontend Core**: [React 19](https://react.dev/)
-- **Build Tool**: [Vite 8](https://vitejs.dev/)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) dengan konfigurasi token tema kustom
-- **Routing**: [React Router v7](https://reactrouter.com/)
-- **Typography**: Poppins Font Family
-- **Linter**: [ESLint](https://eslint.org/)
-
----
-
-## 📂 Struktur Folder
-
-```text
-rata-in-web/
-├── public/                     # Aset publik & favicon
-├── src/
-│   ├── assets/                 # Aset gambar, ilustrasi, dan icon
-│   │   └── img/
-│   ├── components/             # Komponen UI umum yang reusable
-│   │   ├── layout/             # Navbar, Footer
-│   │   ├── Badge.jsx           # Komponen indikator status
-│   │   └── Stepper.jsx         # Indikator progres langkah form
-│   ├── features/               # Modul fitur khusus
-│   │   └── report/             # Langkah form pelaporan (Upload, Location, AI, Confirm)
-│   ├── pages/                  # Halaman aplikasi web
-│   │   ├── AdminDashboard.jsx  # Dasbor pengelola dinas
-│   │   ├── ForgotPassword.jsx  # Halaman lupa password
-│   │   ├── Home.jsx            # Halaman utama (Landing Page)
-│   │   ├── Login.jsx           # Halaman autentikasi login
-│   │   ├── Map.jsx             # Peta persebaran jalan rusak
-│   │   ├── Register.jsx        # Halaman pendaftaran pengguna
-│   │   ├── ReportFlow.jsx      # Halaman utama alur pelaporan
-│   │   └── Status.jsx          # Halaman pelacakan status laporan
-│   ├── App.jsx                 # Routing utama aplikasi
-│   ├── index.css               # Styling global & konfigurasi tema Tailwind CSS
-│   └── main.jsx                # Titik masuk utama aplikasi React
-├── package.json                # Dependensi dan script proyek
-├── vite.config.js              # Konfigurasi Vite
-└── README.md                   # Dokumentasi proyek
-```
-
----
-
-## 🚀 Panduan Instalasi & Penggunaan
-
-Ikuti langkah-langkah berikut untuk menjalankan proyek di komputer lokal:
-
-### 1. Prasyarat
-
-Pastikan Anda telah menginstal:
-
-- [Node.js](https://nodejs.org/) (versi 18.x atau lebih baru)
-- Paket manajer `npm`, `yarn`, atau `pnpm`
-
-### 2. Kloning Repositori
+## Instalasi dan menjalankan secara lokal
 
 ```bash
 git clone https://github.com/NBFiidly/rata-in-web.git
 cd rata-in-web
-```
-
-### 3. Instal Dependensi
-
-```bash
 npm install
 ```
 
-### 4. Jalankan Server Pengembangan
+Jika versi project di komputermu memakai peta Leaflet tetapi dependensinya belum tercantum pada `package.json`, instal satu kali lalu commit perubahan `package.json` dan `package-lock.json`:
+
+```bash
+npm install leaflet react-leaflet
+```
+
+Jalankan **dua terminal** dari direktori proyek:
+
+**Terminal 1 — Backend**
+
+```bash
+npm run server
+```
+
+Backend berjalan secara default di `http://localhost:3001`. Untuk pemeriksaan cepat buka `http://localhost:3001/api/health`. Endpoint `/` pada backend tidak digunakan sebagai halaman web.
+
+**Terminal 2 — Frontend**
 
 ```bash
 npm run dev
 ```
 
-Buka browser dan akses alamat lokal:
+Buka `http://localhost:5173`. Pada development, Vite meneruskan request `/api` dan `/uploads` ke backend lokal.
 
-```text
-http://localhost:5173
+### Konfigurasi opsional
+
+Backend membaca environment variable berikut:
+
+| Variabel | Default | Fungsi |
+| --- | --- | --- |
+| `PORT` | `3001` | Port API Node.js |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Origin frontend yang diizinkan |
+| `DATA_DIR` | `server/data` | Direktori database dan unggahan |
+| `VITE_RATAIN_AI_URL` | `https://rataindeploy.onrender.com` | Base URL API deteksi AI (Vite) |
+
+Contoh untuk environment Vite (opsional, **jangan commit `.env.local`**):
+
+```dotenv
+VITE_RATAIN_AI_URL=https://rataindeploy.onrender.com
 ```
 
----
+Jangan simpan password, token privat, atau kunci layanan pada variabel berawalan `VITE_`, karena nilainya dibundel ke frontend.
 
-## ⚙️ Skrip yang Tersedia
+## Akun admin (hanya untuk pengembangan)
 
-Di dalam direktori proyek, Anda dapat menjalankan perintah berikut:
+1. Buat akun melalui halaman `/register`.
+2. Hentikan backend sementara dan tutup editor database jika sedang membuka transaksi.
+3. Ubah role menggunakan script lokal:
 
-| Perintah          | Deskripsi                                                                    |
-| :---------------- | :--------------------------------------------------------------------------- |
-| `npm run dev`     | Menjalankan server pengembangan Vite dengan Hot Module Replacement (HMR).    |
-| `npm run build`   | Melakukan kompilasi dan optimasi bundle untuk tahap produksi (_production_). |
-| `npm run preview` | Menjalankan preview lokal dari hasil build produksi.                         |
-| `npm run lint`    | Menjalankan pemeriksaan kode menggunakan ESLint.                             |
+```bash
+node server/make-admin.js admin@ratain.in
+```
 
----
+4. Jalankan ulang `npm run server`, kemudian login menggunakan akun tadi. Akun dengan role `admin` dapat mengakses `/admin`.
 
-## 🤝 Kontribusi & Lisensi
+**Catatan:** Script perubahan role adalah fasilitas pengembangan lokal. Lindungi akses terminal dan database pada server produksi. Jangan menaruh akun/password demo di repositori.
 
-Proyek ini dikembangkan sebagai bagian dari **Projek Tugas Akhir** untuk menghadirkan solusi teknologi pelaporan infrastruktur kota yang cerdas dan inklusif.
+## Halaman aplikasi
 
-Masukan, kritik, maupun _pull request_ sangat dipersilakan untuk pengembangan aplikasi ini lebih lanjut!
+| Rute | Keterangan |
+| --- | --- |
+| `/` | Beranda |
+| `/register` | Registrasi |
+| `/login` | Login |
+| `/report` | Pelaporan kerusakan jalan |
+| `/status` | Riwayat dan status laporan warga |
+| `/peta` | Peta kerusakan jalan |
+| `/admin` | Dashboard pengelola (memerlukan role admin) |
+| `/forgot-password` | Tampilan pemulihan akun; backend pemulihan belum lengkap |
 
-<div align="center">
-  <sub>Dibuat dengan ❤️ untuk jalanan kota yang lebih rata dan aman.</sub>
-</div>
+## Endpoint backend utama
+
+| Metode | Endpoint | Keterangan |
+| --- | --- | --- |
+| GET | `/api/health` | Status server |
+| POST | `/api/auth/register` | Registrasi akun |
+| POST | `/api/auth/login` | Login |
+| GET | `/api/auth/me` | Data akun saat ini (login) |
+| POST | `/api/auth/logout` | Logout |
+| POST | `/api/reports` | Buat laporan (login, cooldown berlaku) |
+| GET | `/api/reports` | Daftar laporan sesuai hak akses |
+| GET | `/api/reports/:id` | Detail laporan |
+| PATCH | `/api/reports/:id` | Update status oleh admin |
+| GET | `/api/map` | Data lokasi laporan untuk peta |
+| GET | `/api/admin/stats` | Statistik dashboard admin |
+
+Endpoint terproteksi menggunakan header `Authorization: Bearer <token>`. Foto laporan dikirim ke backend sesuai kontrak aplikasi (data URL/base64 pada JSON untuk versi ini). Untuk rincian API lihat `server/index.js`.
+
+### API AI
+
+- Base URL: `https://rataindeploy.onrender.com`
+- Dokumentasi: https://rataindeploy.onrender.com/docs
+- Health check: `GET /health`
+- Deteksi: `POST /v1/detect` dengan `multipart/form-data` field **`file`**.
+- Parameter default: `conf=0.35`, `iou=0.45`, `agnostic_nms=true`.
+- Jenis kerusakan sesuai kontrak API mencakup *Pothole*, *Alligator Cracking*, *Lateral Cracking*, dan *Longitudinal Cracking* dalam kategori Ringan, Sedang, Berat.
+- Jangan set header `Content-Type` multipart secara manual; browser akan mengisi boundary-nya.
+
+Saat API tidak tersedia atau tidak mendeteksi kerusakan, frontend tidak boleh membuat hasil klasifikasi palsu. Perhatikan bahwa layanan eksternal dapat memiliki latensi atau ketersediaan yang berubah.
+
+## Struktur folder ringkas
+
+```text
+rata-in-web/
+├── public/                       # aset publik
+├── src/
+│   ├── components/               # komponen layout dan autentikasi
+│   ├── features/report/          # upload, lokasi, analisis AI, konfirmasi
+│   ├── lib/
+│   │   ├── api.js                 # client API backend lokal
+│   │   └── ratainAI.js            # client API YOLO11s
+│   ├── pages/                     # halaman warga, peta, admin
+│   └── App.jsx
+├── server/
+│   ├── index.js                   # API Node.js
+│   ├── make-admin.js              # utilitas admin lokal
+│   └── data/                      # SQLite, uploads, signing key (DIABAIKAN Git)
+├── package.json
+├── package-lock.json
+├── vite.config.js
+└── .gitignore
+```
+
+## Database dan perlindungan data
+
+Saat backend pertama dijalankan, SQLite membuat database lokal di `server/data/ratain.sqlite` (atau direktori sesuai `DATA_DIR`). Folder yang sama dapat menyimpan upload, file `-wal`/`-shm`, dan kunci penandatanganan URL gambar.
+
+**Jangan commit** `server/data/`, file SQLite, foto pengguna, `.env*` berisi rahasia, maupun token. Gitignore yang disertakan mengabaikan data runtime tersebut tetapi tetap menyertakan source code, `package-lock.json`, dan aset proyek.
+
+Jika file sensitif **sudah terlanjur dilacak Git**, menambah `.gitignore` saja tidak menghapusnya dari indeks atau riwayat commit. Hentikan tracking lalu tinjau riwayat dan rotasi rahasia yang sempat terungkap:
+
+```bash
+git rm -r --cached --ignore-unmatch server/data
+```
+
+Lakukan backup database sebelum mengubah skema, menghapus laporan, atau memperbarui backend.
+
+## Pengujian sederhana
+
+```bash
+npm run lint
+npm run build
+```
+
+Uji manual: registrasi/login, role admin, unggah foto dan hasil AI, lokasi di dalam/luar batas Batam, kirim laporan, cooldown 60 detik, riwayat akun, filter peta, hilangnya marker saat status Selesai, dan statistik admin.
+
+## Catatan keamanan & deployment
+
+- Rate limiting, validasi input, password hashing, dan prepared statement membantu, tetapi **bukan jaminan bebas serangan**. Lakukan audit XSS, CSRF bila menggunakan cookie, pengujian upload, dan pentest sebelum produksi.
+- Batam saat ini dibatasi dengan **kotak koordinat** (`0.92..1.25` lintang dan `103.72..104.32` bujur), **bukan polygon batas administrasi resmi**.
+- URL foto bertanda tangan berlaku terbatas tetapi tetap dapat dibagikan selama aktif; evaluasi privasi lokasi dan foto pengguna.
+- Gunakan HTTPS, konfigurasi CORS/origin yang tepat, backup terjadwal, monitoring, dan penyimpanan data persisten. SQLite lokal cocok untuk pengembangan/satu instance, bukan deployment multi-instance tanpa arsitektur tambahan.
+- Simpan data produksi dan kunci privat di luar repository. Perbarui dependensi secara rutin.
+
+## Kontribusi
+
+Issue dan pull request dapat diajukan melalui repository [NBFiidly/rata-in-web](https://github.com/NBFiidly/rata-in-web). Jelaskan perubahan, langkah pengujian, dan jangan sertakan database/berkas pribadi saat melaporkan bug.
+
+## Lisensi
+
+Belum ada berkas `LICENSE` yang diverifikasi pada versi proyek ini. Hak penggunaan dan redistribusi mengikuti ketentuan pemilik repository sampai lisensi resmi ditambahkan.

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/img/logo-ratain.png";
+import {api} from "../lib/api";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -14,7 +15,7 @@ export default function Register() {
   // State untuk animasi penutupan popup di mobile
   const [isClosing, setIsClosing] = useState(false);
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     if (!agreed) {
       alert(
@@ -22,8 +23,10 @@ export default function Register() {
       );
       return;
     }
-    // Simulasi pendaftaran berhasil, lalu berpindah ke halaman Login
-    navigate("/login");
+    const form = new FormData(e.currentTarget);
+    if (form.get('password') !== form.get('confirmPassword')) return alert('Konfirmasi password tidak sama');
+    try { await api('/auth/register', {method:'POST', body:{name:form.get('name'),email:form.get('email'),password:form.get('password')}}); navigate('/login'); }
+    catch (err) { alert(err.message); }
   };
 
   // Fungsi untuk memicu animasi keluar sebelum kembali (tombol silang/backdrop)
@@ -193,6 +196,7 @@ export default function Register() {
               </label>
               <input
                 type="text"
+                name="name"
                 placeholder="Nama Anda"
                 className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                 required
@@ -205,6 +209,7 @@ export default function Register() {
               </label>
               <input
                 type="email"
+                name="email"
                 placeholder="user@gmail.com"
                 className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                 required
@@ -218,6 +223,7 @@ export default function Register() {
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
+                  name="password"
                   placeholder="Minimal 8 karakter"
                   className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                   minLength={8}
@@ -275,6 +281,7 @@ export default function Register() {
               <div className="relative">
                 <input
                   type={showConfirmPassword ? "text" : "password"}
+                  name="confirmPassword"
                   placeholder="Ulangi password"
                   className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                   minLength={8}

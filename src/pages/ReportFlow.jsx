@@ -8,6 +8,8 @@ import ConfirmStep from "../features/report/ConfirmStep";
 
 export default function ReportFlow() {
   const [currentStep, setCurrentStep] = useState(1);
+  const [reportData, setReportData] = useState({});
+  const updateReport = (fields) => setReportData(prev => ({...prev,...fields}));
 
   const nextStep = () => {
     if (currentStep < 4) setCurrentStep(currentStep + 1);
@@ -181,14 +183,14 @@ export default function ReportFlow() {
 
         {/* PERBAIKAN: Mengembalikan max-w-6xl menjadi max-w-3xl agar ukuran kartunya rapi */}
         <div className="w-full max-w-90 md:max-w-3xl px-4">
-          {currentStep === 1 && <UploadStep onNext={nextStep} />}
+          {currentStep === 1 && <UploadStep onNext={nextStep} onData={updateReport} />}
           {currentStep === 2 && (
-            <LocationStep onNext={nextStep} onPrev={prevStep} />
+            <LocationStep onNext={nextStep} onPrev={prevStep} onData={updateReport} />
           )}
           {currentStep === 3 && (
-            <AnalysisStep onNext={nextStep} onPrev={prevStep} />
+            <AnalysisStep onNext={nextStep} onPrev={prevStep} onData={updateReport} reportData={reportData} />
           )}
-          {currentStep === 4 && <ConfirmStep />}
+          {currentStep === 4 && <ConfirmStep reportData={reportData} />}
         </div>
       </main>
     </div>

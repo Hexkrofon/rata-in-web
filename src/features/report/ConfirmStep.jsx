@@ -1,13 +1,24 @@
 // File: src/features/report/ConfirmStep.jsx
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {api} from "../../lib/api";
 
-export default function ConfirmStep() {
+export default function ConfirmStep({reportData}) {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const navigate = useNavigate();
+  const [reportId,setReportId] = useState("");
+  const [note,setNote] = useState("");
+  const [sending,setSending] = useState(false);
 
-  const handleSubmit = () => {
-    setIsSubmitted(true);
+  const handleSubmit = async () => {
+    if (!reportData.aiDetections?.length || !reportData.damage || !reportData.severity) {
+      alert('Analisis AI belum berhasil. Kembali ke tahap Analisis AI.');
+      return;
+    }
+    setSending(true);
+    try { const {report} = await api('/reports', {method:'POST',body:{...reportData,note}});setReportId(report.code);setIsSubmitted(true); }
+    catch (err) { alert(err.message); }
+    finally {setSending(false); }
   };
 
   if (isSubmitted) {
@@ -35,7 +46,7 @@ export default function ConfirmStep() {
           Laporan Terkirim!
         </h2>
         <p className="text-black text-[13px] md:text-base font-medium mb-3 md:mb-4">
-          ID Laporan: <span className="font-bold">#RTN-2026-0003</span>
+          ID Laporan: <span className="font-bold">#{reportId}</span>
         </p>
         {/* max-w-70 di mobile */}
         <p className="text-grey-2 text-[12px] md:text-[15px] mb-6 md:mb-8 max-w-70 md:max-w-md">
@@ -84,7 +95,7 @@ export default function ConfirmStep() {
           <div>
             <p className="text-[10px] md:text-xs text-grey-2 mb-0.5">Foto</p>
             <p className="text-[12px] md:text-[15px] font-bold text-black">
-              foto_jalan_rusak.jpg
+              Foto yang dipilih
             </p>
           </div>
         </div>
@@ -107,7 +118,7 @@ export default function ConfirmStep() {
           <div>
             <p className="text-[10px] md:text-xs text-grey-2 mb-0.5">Lokasi</p>
             <p className="text-[12px] md:text-[15px] font-bold text-black">
-              Jl. Engku Putri, Batam Kota
+              {reportData.street || "Lokasi belum dipilih"}
             </p>
           </div>
         </div>
@@ -132,7 +143,7 @@ export default function ConfirmStep() {
               Jenis Kerusakan
             </p>
             <p className="text-[12px] md:text-[15px] font-bold text-black">
-              Lubang Jalan (Road Pothole)
+              {reportData.damage || "Lubang Jalan"}
             </p>
           </div>
         </div>
@@ -158,18 +169,25 @@ export default function ConfirmStep() {
               Keparahan
             </p>
             <p className="text-[12px] md:text-[15px] font-bold text-black uppercase">
-              Berat - HIGH
+              {reportData.severity || "Berat"}
             </p>
           </div>
         </div>
       </div>
 
+      {reportData.aiSummary && <div className="mb-4 p-3 rounded-xl bg-grey-light/30 border border-grey-1 text-sm">
+        <p className="font-bold text-black">Ringkasan Analisis AI</p>
+        <p className="text-grey-2">{reportData.aiSummary.total_defects} kerusakan terdeteksi · Skor prioritas: {reportData.aiSummary.priority_score}</p>
+        <p className="text-grey-2">{reportData.aiSummary.urgency_status}</p>
+      </div>}
       <div className="mb-4 md:mb-8">
         <label className="block text-[11px] md:text-[14px] font-bold text-black mb-1.5 md:mb-2">
           Catatan Tambahan (opsional)
         </label>
         <textarea
           className="w-full p-3 md:p-4 border border-grey-1 rounded-xl bg-white text-[12px] md:text-[15px] text-black placeholder-grey-2 focus:outline-none focus:border-green transition-colors resize-none"
+          value={note}
+          onChange={e => setNote(e.target.value)}
           rows="2"
           placeholder="Tambahkan keterangan lain jika diperlukan..."
         ></textarea>
@@ -177,6 +195,7 @@ export default function ConfirmStep() {
 
       <button
         onClick={handleSubmit}
+        disabled={sending}
         className="w-full py-3 md:py-4 bg-green text-white rounded-xl text-[12px] md:text-[15px] font-bold hover:opacity-90 transition-opacity shadow-sm"
       >
         Kirim Laporan

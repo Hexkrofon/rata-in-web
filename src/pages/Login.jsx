@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/img/logo-ratain.png";
+import {api, saveSession} from "../lib/api";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -9,11 +10,14 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    localStorage.setItem("isLoggedIn", "true");
-    window.dispatchEvent(new Event("authChange"));
-    navigate("/status");
+    const form = new FormData(e.currentTarget);
+    try {
+      const data = await api('/auth/login', {method:'POST', body:{email:form.get('email'), password:form.get('password')}});
+      saveSession(data);
+      navigate(data.user.role === 'admin' ? '/admin' : '/status');
+    } catch (err) { alert(err.message); }
   };
 
   const handleClose = () => {
@@ -183,6 +187,7 @@ export default function Login() {
               </label>
               <input
                 type="email"
+                name="email"
                 placeholder="user@gmail.com"
                 className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                 required
@@ -196,6 +201,7 @@ export default function Login() {
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
+                  name="password"
                   placeholder="Masukkan Password"
                   className="w-full px-4 py-3 pr-12 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
                   required

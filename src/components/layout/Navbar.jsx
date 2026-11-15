@@ -2,27 +2,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import logo from "../../assets/img/logo-ratain.png";
-
-const riwayatLaporan = [
-  {
-    jalan: "Jl. Engku Putri",
-    jenis: "Lubang Berat",
-    status: "Dalam Proses",
-    statusColor: "orange",
-  },
-  {
-    jalan: "Jl. Ahmad Yani",
-    jenis: "Retak Sedang",
-    status: "Dalam Proses",
-    statusColor: "orange",
-  },
-  {
-    jalan: "Jl. Raja Isa",
-    jenis: "Lubang Kecil",
-    status: "Selesai",
-    statusColor: "green",
-  },
-];
+import { api, getToken, logout } from "../../lib/api";
 
 const mobileNavItems = [
   { path: "/", label: "Beranda", icon: "home" },
@@ -79,6 +59,11 @@ export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isProfileClosing, setIsProfileClosing] = useState(false);
+  const [profileUser, setProfileUser] = useState(null);
+  const [profileReports, setProfileReports] = useState([]);
+  const [profileTotal, setProfileTotal] = useState(0);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(
     () => localStorage.getItem("isLoggedIn") === "true",
   );
@@ -121,13 +106,66 @@ export default function Navbar() {
     );
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("isLoggedIn");
+  const handleLogout = async () => {
+    await logout();
+    setProfileUser(null);
+    setProfileReports([]);
+    setProfileTotal(0);
     setIsLoggedIn(false);
-    window.dispatchEvent(new Event("authChange"));
     closeProfile();
     navigate("/");
   };
+
+  // Muat profil setiap modal dibuka: data akun & riwayat dari backend.
+  useEffect(() => {
+    if (!isProfileOpen) return undefined;
+    let cancelled = false;
+    const loadProfile = async () => {
+      setProfileLoading(true);
+      setProfileError("");
+      setProfileUser(null);
+      setProfileReports([]);
+      setProfileTotal(0);
+      try {
+        if (!getToken()) throw new Error("Silakan login kembali.");
+        const { user } = await api("/auth/me");
+        if (cancelled) return;
+        setProfileUser(user);
+        const allReports = [];
+        let page = 1;
+        let total = 0;
+        // Backend membatasi 100 data per halaman; baca semua halaman
+        // agar angka total/selesai dan riwayat tetap sesuai database.
+        while (true) {
+          const result = await api(`/reports?mine=true&page=${page}&limit=100`);
+          if (cancelled) return;
+          const batch = Array.isArray(result.reports) ? result.reports : [];
+          total = result.pagination?.total ?? (allReports.length + batch.length);
+          allReports.push(...batch);
+          if (!batch.length || allReports.length >= total) break;
+          page += 1;
+        }
+        if (!cancelled) {
+          setProfileReports(allReports);
+          setProfileTotal(total);
+        }
+      } catch (err) {
+        if (!cancelled) setProfileError(err.message || "Gagal memuat profil.");
+      } finally {
+        if (!cancelled) setProfileLoading(false);
+      }
+    };
+    loadProfile();
+    return () => { cancelled = true; };
+  }, [isProfileOpen]);
+
+  const selesaiCount = profileReports.filter((report) => report.status === "Selesai").length;
+  const joinedDate = profileUser?.created_at
+    ? new Date(profileUser.created_at.replace(" ", "T") + "Z")
+    : null;
+  const joinedLabel = joinedDate && !Number.isNaN(joinedDate.getTime())
+    ? joinedDate.toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "Asia/Jakarta" })
+    : null;
 
   // --- MENGUNCI LAYAR SAAT MODAL PROFIL DIBUKA ---
   useEffect(() => {
@@ -512,16 +550,16 @@ export default function Navbar() {
                 </div>
                 <div className="flex flex-col">
                   <h3 className="text-xl md:text-2xl font-bold text-black mb-0.5">
-                    Rata In
+                    {profileUser?.name || (profileLoading ? "Memuat..." : "Pengguna")}
                   </h3>
                   <div className="flex items-center gap-2 mb-0.5">
                     <div className="w-2 h-2 rounded-full bg-green"></div>
                     <span className="text-[13px] md:text-sm text-grey-2 font-medium">
-                      Citizen Contributor
+                      {profileUser?.role === "admin" ? "Administrator" : "Citizen Contributor"}
                     </span>
                   </div>
                   <span className="text-[13px] md:text-sm text-grey-1">
-                    ratain@gmail.com
+                    {profileUser?.email || (profileLoading ? "Memuat email..." : "-")}
                   </span>
                 </div>
               </div>
@@ -529,7 +567,7 @@ export default function Navbar() {
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div className="border border-grey rounded-xl p-4 flex flex-col items-center justify-center shadow-sm">
                     <span className="text-[26px] md:text-3xl font-bold text-black mb-1 leading-none">
-                      3
+                      {profileLoading ? "..." : profileError ? "-" : profileTotal}
                     </span>
                     <span className="text-xs text-grey-2 font-medium">
                       Total Laporan
@@ -537,7 +575,7 @@ export default function Navbar() {
                   </div>
                   <div className="bg-soft-green border border-green/20 rounded-xl p-4 flex flex-col items-center justify-center shadow-sm">
                     <span className="text-[26px] md:text-3xl font-bold text-green mb-1 leading-none">
-                      1
+                      {profileLoading ? "..." : profileError ? "-" : selesaiCount}
                     </span>
                     <span className="text-xs text-green font-medium">
                       Berhasil Diperbaiki
@@ -559,7 +597,7 @@ export default function Navbar() {
                     <polyline points="12 6 12 12 16 14"></polyline>
                   </svg>
                   <span className="text-[11px] md:text-xs font-bold tracking-wide">
-                    Kontributor aktif sejak September 2026
+                    {joinedLabel ? `Kontributor aktif sejak ${joinedLabel}` : "Tanggal bergabung belum tersedia"}
                   </span>
                 </div>
               </div>
@@ -568,39 +606,37 @@ export default function Navbar() {
                   Riwayat Laporan
                 </h4>
                 <div className="flex flex-col gap-3 pb-4">
-                  {riwayatLaporan.map((item, idx) => (
+                  {profileLoading && (
+                    <p className="text-sm text-grey-2">Memuat riwayat laporan...</p>
+                  )}
+                  {!profileLoading && profileError && (
+                    <p role="alert" className="text-sm text-red">{profileError}</p>
+                  )}
+                  {!profileLoading && !profileError && profileReports.length === 0 && (
+                    <p className="text-sm text-grey-2">Belum ada laporan yang dikirim.</p>
+                  )}
+                  {!profileLoading && !profileError && profileReports.map((item) => (
                     <div
-                      key={idx}
-                      className="flex justify-between items-center p-3.5 rounded-xl border border-grey bg-white shadow-sm hover:border-green/40 transition-colors cursor-default"
+                      key={item.id}
+                      className="flex justify-between items-center p-3.5 rounded-xl border border-grey bg-white shadow-sm hover:border-green/40 transition-colors"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-lg border border-grey/50 bg-grey-light flex items-center justify-center text-grey-2 shrink-0">
-                          <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <polyline points="12 6 12 12 16 14"></polyline>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
                           </svg>
                         </div>
-                        <div className="flex flex-col">
-                          <span className="text-[13px] md:text-[14px] font-bold text-black leading-tight mb-0.5">
-                            {item.jalan}
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-[13px] md:text-[14px] font-bold text-black leading-tight mb-0.5 truncate">
+                            {item.street}
                           </span>
-                          <span className="text-[11px] md:text-[12px] text-grey-2">
-                            {item.jenis}
+                          <span className="text-[11px] md:text-[12px] text-grey-2 truncate">
+                            {item.damage}
                           </span>
                         </div>
                       </div>
-                      <span
-                        className={`text-[10px] font-bold px-3 py-1.5 rounded-full ${item.statusColor === "orange" ? "bg-soft-orange text-orange border border-orange/30" : "bg-soft-green text-green border border-green/30"}`}
-                      >
+                      <span className={`text-[10px] font-bold px-3 py-1.5 rounded-full shrink-0 ${item.status === "Selesai" ? "bg-soft-green text-green border border-green/30" : "bg-soft-orange text-orange border border-orange/30"}`}>
                         {item.status}
                       </span>
                     </div>
