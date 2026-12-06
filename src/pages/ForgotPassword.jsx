@@ -2,31 +2,89 @@
 import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/img/logo-ratain.png";
+import { api } from "../lib/api";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
-
   const [otp, setOtp] = useState(["", "", "", ""]);
   const inputRefs = useRef([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // State untuk animasi penutupan popup di mobile
   const [isClosing, setIsClosing] = useState(false);
 
-  const handleEmailSubmit = (e) => {
+  const handleEmailSubmit = async (e) => {
     e.preventDefault();
-    alert('Pemulihan password via email belum tersedia. Silakan hubungi admin untuk bantuan.');
+    setIsSubmitting(true);
+    try {
+      await api("/auth/password-reset/request", {
+        method: "POST",
+        body: { email },
+      });
+      setStep(2);
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleOtpSubmit = (e) => {
+  const handleOtpSubmit = async (e) => {
     e.preventDefault();
-    setStep(3);
+    setIsSubmitting(true);
+    try {
+      await api("/auth/password-reset/verify", {
+        method: "POST",
+        body: { email, otp: otp.join("") },
+      });
+      setStep(3);
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    navigate("/login");
+    const form = new FormData(e.currentTarget);
+    const password = form.get("password");
+    if (password !== form.get("confirmPassword")) {
+      alert("Konfirmasi password tidak sama");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await api("/auth/password-reset/complete", {
+        method: "POST",
+        body: { email, otp: otp.join(""), password },
+      });
+      alert("Password berhasil diubah. Silakan masuk dengan password baru.");
+      navigate("/login");
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setIsSubmitting(true);
+    try {
+      await api("/auth/password-reset/request", {
+        method: "POST",
+        body: { email },
+      });
+      setOtp(["", "", "", ""]);
+      alert("Jika email terdaftar, kode verifikasi baru telah dikirim.");
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOtpChange = (index, value) => {
@@ -245,9 +303,10 @@ export default function ForgotPassword() {
               </div>
               <button
                 type="submit"
-                className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2"
+                disabled={isSubmitting}
+                className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2 disabled:opacity-60"
               >
-                Kirim
+                {isSubmitting ? "Mengirim..." : "Kirim"}
               </button>
               <div className="text-center mt-3">
                 <p className="text-[13px] text-grey-2">
@@ -291,25 +350,24 @@ export default function ForgotPassword() {
                   />
                 ))}
               </div>
-              <p className="text-[11px] lg:text-xs text-grey-2 mb-2 font-medium">
-                Kirim ulang OTP dalam 60 detik
-              </p>
               <button
                 type="button"
-                className="text-[13px] lg:text-sm text-black font-bold hover:text-green transition-colors mb-5"
+                disabled={isSubmitting}
+                onClick={handleResendCode}
+                className="text-[13px] lg:text-sm text-black font-bold hover:text-green transition-colors mb-5 disabled:opacity-60"
               >
-                Kirim ulang
+                Kirim ulang kode
               </button>
               <button
                 type="submit"
-                disabled={otp.join("").length < 4}
+                disabled={otp.join("").length < 4 || isSubmitting}
                 className={`w-full py-3 font-bold rounded-xl transition-all ${
                   otp.join("").length === 4
                     ? "bg-green text-white hover:opacity-90"
                     : "bg-grey-light border border-grey text-grey-2 cursor-not-allowed"
                 }`}
               >
-                Verifikasi OTP
+                {isSubmitting ? "Memverifikasi..." : "Verifikasi OTP"}
               </button>
             </form>
           )}
@@ -325,6 +383,7 @@ export default function ForgotPassword() {
                   Password Baru
                 </label>
                 <input
+                name="password"
                   type="password"
                   placeholder="Minimal 8 karakter"
                   className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
@@ -337,6 +396,7 @@ export default function ForgotPassword() {
                   Konfirmasi Password Baru
                 </label>
                 <input
+                name="confirmPassword"
                   type="password"
                   placeholder="Ulangi password"
                   className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
@@ -346,9 +406,10 @@ export default function ForgotPassword() {
               </div>
               <button
                 type="submit"
-                className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2"
+                disabled={isSubmitting}
+                className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2 disabled:opacity-60"
               >
-                Simpan Password Baru
+                {isSubmitting ? "Menyimpan..." : "Simpan Password Baru"}
               </button>
             </form>
           )}

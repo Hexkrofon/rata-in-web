@@ -1,13 +1,15 @@
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, createHash, createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createTransport } from 'nodemailer';
 
 const base = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(base, 'data'));
 const uploadDir = path.join(dataDir, 'uploads');
+mkdirSync(dataDir, { recursive: true });
 // Keystore persisten: jangan commit / membagikan file ini.
 const secretPath = path.join(dataDir, '.image-signing-key');
 if (!existsSync(secretPath)) writeFileSync(secretPath, randomBytes(32).toString('hex'), {mode:0o600, flag:'wx'});
@@ -39,6 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at);
 CREATE TABLE IF NOT EXISTS report_history (id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_rate_limits_expiry ON rate_limits(reset_at);
+CREATE TABLE IF NOT EXISTS password_resets (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 `);
 const PORT = Number(process.env.PORT || 3001);
 const ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
@@ -85,6 +88,34 @@ async function body(req){if(!/^application\/json(?:\s*;|\s*$)/i.test(req.headers
 function auth(req,admin=false){const token=(req.headers.authorization||'').match(/^Bearer (\S+)$/)?.[1];if(!token)throw error(401,'Silakan masuk terlebih dahulu');const u=db.prepare('SELECT u.id,u.name,u.email,u.role,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?').get(hash(token),Date.now());if(!u)throw error(401,'Sesi tidak valid atau kedaluwarsa');if(admin&&u.role!=='admin')throw error(403,'Hanya admin yang dapat mengakses');return u;}
 function validString(v,label,max=255){if(typeof v!=='string'||!v.trim()||v.length>max)throw error(400,`${label} tidak valid`);return v.trim();}
 function fileFromDataUrl(data){if(typeof data!=='string')throw error(400,'Foto wajib diunggah');const match=data.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!match)throw error(400,'Foto harus JPG, PNG, atau WEBP base64');const bytes=Buffer.from(match[2],'base64');if(bytes.toString('base64').replace(/=+$/,'')!==match[2].replace(/=+$/,''))throw error(400,'Data foto base64 tidak valid');if(bytes.length<20||bytes.length>6*1024*1024)throw error(400,'Ukuran foto harus antara 20 byte dan 6 MB');const [type]=match.slice(1);const valid=type==='png'?bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):type==='jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';if(!valid)throw error(400,'Isi foto tidak sesuai format');const name=randomBytes(18).toString('hex')+'.'+(type==='jpeg'?'jpg':type);writeFileSync(path.join(uploadDir,name),bytes,{flag:'wx'});return name;}
+function smtpConfig() {
+ const host=process.env.SMTP_HOST,port=Number(process.env.SMTP_PORT||587),user=process.env.SMTP_USER,password=process.env.SMTP_PASS,from=process.env.SMTP_FROM||user;
+ if(!host||!Number.isInteger(port)||port<1||port>65535||!user||!password||!from)throw error(503,'Layanan email belum dikonfigurasi. Hubungi administrator.');
+ return {host,port,secure:port===465,auth:{user,pass:password},from};
+}
+async function sendPasswordResetEmail(email, code) {
+ const {from,...config}=smtpConfig(),transport=createTransport(config);
+ try {
+  await transport.sendMail({from,to:email,subject:'Kode reset password Rata.in',text:`Kode reset password Anda: ${code}. Kode berlaku selama 10 menit. Jika Anda tidak meminta reset password, abaikan email ini.`,html:`<p>Kode reset password Rata.in Anda:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>Kode berlaku selama 10 menit. Jika Anda tidak meminta reset password, abaikan email ini.</p>`});
+ } catch(e) {
+  console.error('Gagal mengirim email reset password:',e);
+  throw error(502,'Email reset password gagal dikirim. Coba lagi nanti.');
+ } finally {
+  transport.close();
+ }
+}
+function verifyResetCode(email,code) {
+ const reset=db.prepare('SELECT code_hash,expires_at,attempts FROM password_resets WHERE email=?').get(email);
+ if(!reset||reset.expires_at<=Date.now()){db.prepare('DELETE FROM password_resets WHERE email=?').run(email);throw error(400,'Kode verifikasi tidak valid atau sudah kedaluwarsa');}
+ if(reset.attempts>=5){db.prepare('DELETE FROM password_resets WHERE email=?').run(email);throw error(429,'Terlalu banyak percobaan. Minta kode baru.');}
+ const expected=Buffer.from(reset.code_hash,'hex'),actual=Buffer.from(hash(`${email}:${code}`),'hex');
+ if(!timingSafeEqual(expected,actual)){
+  const attempts=reset.attempts+1;
+  if(attempts>=5)db.prepare('DELETE FROM password_resets WHERE email=?').run(email);
+  else db.prepare('UPDATE password_resets SET attempts=? WHERE email=?').run(attempts,email);
+  throw error(400,'Kode verifikasi tidak valid atau sudah kedaluwarsa');
+ }
+}
 function getReport(id){const row=db.prepare('SELECT * FROM reports WHERE id=?').get(id);if(!row)throw error(404,'Laporan tidak ditemukan');return row;}
 function history(id){return db.prepare('SELECT status,note,created_at FROM report_history WHERE report_id=? ORDER BY id').all(id);}
 const server=http.createServer(async(req,res)=>{
@@ -103,6 +134,42 @@ const server=http.createServer(async(req,res)=>{
    // Maksimal 3 percobaan registrasi/jam per IP.
    checkLimit(rateKey('register-ip',ipOf(req)),3,3600000);
    const b=await body(req);const name=validString(b.name,'Nama',120),email=validString(b.email,'Email',254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw error(400,'Email tidak valid');if(typeof b.password!=='string'||b.password.length<8||b.password.length>128)throw error(400,'Password minimal 8 karakter');try{db.prepare('INSERT INTO users(name,email,password_hash) VALUES(?,?,?)').run(name,email,passwordHash(b.password));}catch(e){if(e.code?.startsWith('ERR_SQLITE_CONSTRAINT'))throw error(409,'Email sudah terdaftar');throw e;}return json(res,201,{message:'Akun berhasil dibuat'},origin);
+  }
+  if(req.method==='POST'&&p==='/api/auth/password-reset/request'){
+   const b=await body(req),email=validString(b.email,'Email',254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw error(400,'Email tidak valid');
+   checkLimit(rateKey('password-reset-ip',ipOf(req)),10,900000);
+   checkLimit(rateKey('password-reset-email',email),3,900000);
+   smtpConfig();
+   const code=randomInt(0,10000).toString().padStart(4,'0');
+   const user=db.prepare('SELECT id FROM users WHERE email=?').get(email);
+   if(user){
+    db.prepare('INSERT INTO password_resets(email,code_hash,expires_at,attempts) VALUES(?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0').run(email,hash(`${email}:${code}`),Date.now()+10*60*1000);
+    try { await sendPasswordResetEmail(email,code); }
+    catch(e) { db.prepare('DELETE FROM password_resets WHERE email=?').run(email); throw e; }
+   }
+   return json(res,200,{message:'Jika email terdaftar, kode verifikasi telah dikirim.'},origin);
+  }
+  if(req.method==='POST'&&p==='/api/auth/password-reset/verify'){
+   const b=await body(req),email=validString(b.email,'Email',254).toLowerCase(),code=String(b.otp||'');
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{4}$/.test(code))throw error(400,'Email atau kode verifikasi tidak valid');
+   verifyResetCode(email,code);
+   return json(res,200,{message:'Kode verifikasi valid'},origin);
+  }
+  if(req.method==='POST'&&p==='/api/auth/password-reset/complete'){
+   const b=await body(req),email=validString(b.email,'Email',254).toLowerCase(),code=String(b.otp||''),password=b.password;
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{4}$/.test(code))throw error(400,'Email atau kode verifikasi tidak valid');
+   if(typeof password!=='string'||password.length<8||password.length>128)throw error(400,'Password minimal 8 karakter');
+   verifyResetCode(email,code);
+   const user=db.prepare('SELECT id FROM users WHERE email=?').get(email);
+   if(!user)throw error(400,'Kode verifikasi tidak valid atau sudah kedaluwarsa');
+   db.exec('BEGIN IMMEDIATE');
+   try {
+    db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash(password),user.id);
+    db.prepare('DELETE FROM password_resets WHERE email=?').run(email);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+    db.exec('COMMIT');
+   } catch(e) { if(db.isTransaction)db.exec('ROLLBACK');throw e; }
+   return json(res,200,{message:'Password berhasil diubah'},origin);
   }
   if(req.method==='POST'&&p==='/api/auth/login'){
    const b=await body(req),email=String(b.email||'').trim().toLowerCase();

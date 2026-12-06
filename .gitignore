@@ -25,6 +25,7 @@ lerna-debug.log*
 .env.*
 !.env.example
 !.env.sample
+.github/copilot-instructions.md
 *.pem
 *.key
 *.p12

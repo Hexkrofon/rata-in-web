@@ -20,6 +20,7 @@ export default function AuthModal() {
   const [forgotStep, setForgotStep] = useState(1);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotOtp, setForgotOtp] = useState(["", "", "", ""]);
+  const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
 
   useEffect(() => {
     const handleOpen = (e) => {
@@ -117,17 +118,74 @@ export default function AuthModal() {
     try{await api('/auth/register',{method:'POST',body:{name:form.get('name'),email:form.get('email'),password:form.get('password')}});switchAuth('login','left');}
     catch(err){alert(err.message);}
   };
-  const handleForgotEmailSubmit = (e) => {
+  const handleForgotEmailSubmit = async (e) => {
     e.preventDefault();
-    alert('Pemulihan password via email belum tersedia. Silakan hubungi admin untuk bantuan.');
+    setIsForgotSubmitting(true);
+    try {
+      await api("/auth/password-reset/request", {
+        method: "POST",
+        body: { email: forgotEmail },
+      });
+      setForgotStep(2);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsForgotSubmitting(false);
+    }
   };
-  const handleForgotOtpSubmit = (e) => {
+  const handleForgotOtpSubmit = async (e) => {
     e.preventDefault();
-    setForgotStep(3);
+    setIsForgotSubmitting(true);
+    try {
+      await api("/auth/password-reset/verify", {
+        method: "POST",
+        body: { email: forgotEmail, otp: forgotOtp.join("") },
+      });
+      setForgotStep(3);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsForgotSubmitting(false);
+    }
   };
-  const handleNewPasswordSubmit = (e) => {
+  const handleNewPasswordSubmit = async (e) => {
     e.preventDefault();
-    switchAuth("login", "left");
+    const form = new FormData(e.currentTarget);
+    const password = form.get("password");
+    if (password !== form.get("confirmPassword")) {
+      alert("Konfirmasi password tidak sama");
+      return;
+    }
+
+    setIsForgotSubmitting(true);
+    try {
+      await api("/auth/password-reset/complete", {
+        method: "POST",
+        body: { email: forgotEmail, otp: forgotOtp.join(""), password },
+      });
+      alert("Password berhasil diubah. Silakan masuk dengan password baru.");
+      switchAuth("login", "left");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsForgotSubmitting(false);
+    }
+  };
+
+  const handleForgotResend = async () => {
+    setIsForgotSubmitting(true);
+    try {
+      await api("/auth/password-reset/request", {
+        method: "POST",
+        body: { email: forgotEmail },
+      });
+      setForgotOtp(["", "", "", ""]);
+      alert("Jika email terdaftar, kode verifikasi baru telah dikirim.");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setIsForgotSubmitting(false);
+    }
   };
 
   const handleOtpChange = (index, value) => {
@@ -590,9 +648,10 @@ export default function AuthModal() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2"
+                    disabled={isForgotSubmitting}
+                    className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2 disabled:opacity-60"
                   >
-                    Kirim
+                    {isForgotSubmitting ? "Mengirim..." : "Kirim"}
                   </button>
                   <div className="text-center mt-3 mb-2">
                     <p className="text-[13px] text-grey-2">
@@ -635,21 +694,20 @@ export default function AuthModal() {
                       />
                     ))}
                   </div>
-                  <p className="text-[11px] lg:text-xs text-grey-2 mb-2 font-medium">
-                    Kirim ulang OTP dalam 60 detik
-                  </p>
                   <button
                     type="button"
-                    className="text-[13px] lg:text-sm text-black font-bold hover:text-green transition-colors mb-5 bg-transparent border-none p-0 cursor-pointer"
+                    disabled={isForgotSubmitting}
+                    onClick={handleForgotResend}
+                    className="text-[13px] lg:text-sm text-black font-bold hover:text-green transition-colors mb-5 bg-transparent border-none p-0 cursor-pointer disabled:opacity-60"
                   >
-                    Kirim ulang
+                    Kirim ulang kode
                   </button>
                   <button
                     type="submit"
-                    disabled={forgotOtp.join("").length < 4}
+                    disabled={forgotOtp.join("").length < 4 || isForgotSubmitting}
                     className={`w-full py-3 font-bold rounded-xl transition-all ${forgotOtp.join("").length === 4 ? "bg-green text-white hover:opacity-90" : "bg-grey-light border border-grey text-grey-2 cursor-not-allowed"}`}
                   >
-                    Verifikasi OTP
+                    {isForgotSubmitting ? "Memverifikasi..." : "Verifikasi OTP"}
                   </button>
                 </form>
               )}
@@ -663,6 +721,7 @@ export default function AuthModal() {
                       Password Baru
                     </label>
                     <input
+                      name="password"
                       type="password"
                       placeholder="Minimal 8 karakter"
                       className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
@@ -675,6 +734,7 @@ export default function AuthModal() {
                       Konfirmasi Password Baru
                     </label>
                     <input
+                      name="confirmPassword"
                       type="password"
                       placeholder="Ulangi password"
                       className="w-full px-4 py-3 rounded-xl border border-grey text-black placeholder-grey-1 focus:outline-none focus:border-green focus:ring-1 focus:ring-green transition-all text-sm font-medium"
@@ -684,9 +744,10 @@ export default function AuthModal() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2"
+                    disabled={isForgotSubmitting}
+                    className="w-full py-3 bg-green text-white font-bold rounded-xl hover:opacity-90 transition-opacity mt-2 disabled:opacity-60"
                   >
-                    Simpan Password Baru
+                    {isForgotSubmitting ? "Menyimpan..." : "Simpan Password Baru"}
                   </button>
                 </form>
               )}
