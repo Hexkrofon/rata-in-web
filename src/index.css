@@ -1,0 +1,104 @@
+/* File: src/index.css */
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+
+:root {
+  --mobile-nav-height: 78px;
+}
+
+@theme {
+  --default-font-family: "Inter Variable", sans-serif;
+  --color-grey: #d9d9d9;
+  --color-green: #31aa5e;
+  --color-orange: #e56a29;
+  --color-red: #dd4343;
+  --color-soft-green: #d6eedf;
+  --color-black: #202020;
+  --color-grey-1: #919191;
+  --color-grey-2: #606060;
+  --color-soft-orange: #fae1d4;
+  --color-soft-red: #f8d9d9;
+  --color-grey-light: #f8f8f8;
+  --color-white: #ffffff;
+
+  --font-inter: "Inter Variable", sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: var(--font-inter);
+  }
+
+  body {
+    color: var(--color-grey);
+    background-color: var(--color-white);
+  }
+
+  .home-scroll-content,
+  .mobile-route-scroll {
+    position: fixed;
+    inset-inline: 0;
+    top: 4rem;
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(120 120 120 / 35%) transparent;
+  }
+
+  .home-scroll-content > section,
+  .home-scroll-content > footer {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+  }
+
+  .home-scroll-content::-webkit-scrollbar,
+  .mobile-route-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .home-scroll-content::-webkit-scrollbar-track,
+  .mobile-route-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .home-scroll-content::-webkit-scrollbar-thumb,
+  .mobile-route-scroll::-webkit-scrollbar-thumb {
+    background: rgb(120 120 120 / 35%);
+    border-radius: 10px;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
+
+    .home-scroll-content {
+      top: 4.5rem;
+      bottom: 0;
+    }
+
+    .home-scroll-content > footer {
+      margin-top: auto;
+    }
+
+    .mobile-route-scroll {
+      position: static;
+      inset: auto;
+      overflow: visible;
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    .mobile-route-scroll::-webkit-scrollbar {
+      width: auto;
+    }
+  }
+}
